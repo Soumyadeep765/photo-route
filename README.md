@@ -63,7 +63,7 @@ curl "https://photo-route.your-subdomain.workers.dev/?username=durov&size=160" -
 | `Content-Type` | Usually `image/jpeg` |
 | `Cache-Control` | `public, max-age=86400, s-maxage=604800` |
 | `X-Cache` | `HIT` (edge cache) or `MISS` (fetched from Telegram) |
-| `X-Source` | `t.me` |
+| `X-Source` | `t.me` or `placeholder` when no Telegram image exists |
 | `Access-Control-Allow-Origin` | `*` (usable from browsers) |
 
 ## Caching
@@ -78,7 +78,18 @@ Defaults:
 - Browser cache: **1 day** (`max-age=86400`)
 - CDN / edge cache: **7 days** (`s-maxage=604800`)
 
-Cached only on `GET` with a `200` image body. Errors are not cached.
+Cached on `GET` for both real images and generated placeholders. Upstream errors (`502`) are not cached.
+
+### Placeholder (image not found)
+
+If Telegram returns `404`, the worker responds with **HTTP 200** and an SVG avatar:
+
+- Deterministic background color per username
+- `@username` text centered in the image
+- `Content-Type: image/svg+xml`
+- `X-Source: placeholder`
+
+This keeps `<img>` tags working without broken-image icons.
 
 ## Username rules
 
@@ -124,7 +135,7 @@ routes = [
 | Status | Reason |
 | --- | --- |
 | `400` | Invalid or missing username / size |
-| `404` | Telegram has no image for that user |
+| `200` + SVG | Telegram has no image — placeholder with `@username` is returned |
 | `405` | Method not allowed (only GET, HEAD, OPTIONS) |
 | `502` | Upstream fetch failed |
 

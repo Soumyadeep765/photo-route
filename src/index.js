@@ -67,11 +67,14 @@ export default {
     }
 
     if (!upstream.ok) {
-      const status = upstream.status === 404 ? 404 : 502;
-      return json(
-        { error: status === 404 ? "User or image not found" : "Upstream error" },
-        status
-      );
+      if (upstream.status === 404) {
+        response = buildPlaceholderResponse(username, size, request.method);
+        if (request.method === "GET") {
+          ctx.waitUntil(cache.put(cacheKey, response.clone()));
+        }
+        return withHeaders(response, { cached: false });
+      }
+      return json({ error: "Upstream error" }, 502);
     }
 
     const contentType =
@@ -168,15 +171,65 @@ function normalizeUsername(value) {
   return value.replace(/\.jpg$/i, "").trim();
 }
 
-function buildResponseHeaders(contentType) {
+function buildResponseHeaders(contentType, source = "t.me") {
   return new Headers({
     "Content-Type": contentType,
     "Cache-Control": `public, max-age=${CACHE_BROWSER_MAX_AGE}, s-maxage=${CACHE_EDGE_MAX_AGE}`,
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
     "Access-Control-Expose-Headers": "X-Cache, X-Source",
-    "X-Source": "t.me",
+    "X-Source": source,
   });
+}
+
+function buildPlaceholderResponse(username, size, method) {
+  const svg = buildPlaceholderSvg(username, size);
+  const headers = buildResponseHeaders("image/svg+xml", "placeholder");
+
+  return new Response(method === "HEAD" ? null : svg, {
+    status: 200,
+    headers,
+  });
+}
+
+function buildPlaceholderSvg(username, size) {
+  const hue = hashUsername(username) % 360;
+  const bg = `hsl(${hue}, 52%, 42%)`;
+  const label = formatPlaceholderLabel(username);
+  const fontSize = Math.max(
+    12,
+    Math.round(size / Math.max(4, label.length * 0.55))
+  );
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="${escapeXml(username)}">
+  <rect width="${size}" height="${size}" fill="${bg}" />
+  <text x="50%" y="50%" dominant-baseline="central" text-anchor="middle" fill="#ffffff" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="${fontSize}" font-weight="600">${escapeXml(label)}</text>
+</svg>`;
+}
+
+function formatPlaceholderLabel(username) {
+  const text = `@${username}`;
+  if (text.length <= 16) {
+    return text;
+  }
+  return `${text.slice(0, 14)}…`;
+}
+
+function hashUsername(value) {
+  let hash = 0;
+  for (let i = 0; i < value.length; i++) {
+    hash = (hash * 31 + value.charCodeAt(i)) | 0;
+  }
+  return Math.abs(hash);
+}
+
+function escapeXml(value) {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
 }
 
 function withHeaders(response, { cached }) {
