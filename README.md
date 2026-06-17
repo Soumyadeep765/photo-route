@@ -87,7 +87,7 @@ Telegram signals a missing custom photo with **HTTP 404** and an **`image/gif`**
 Also used for any worker **404** route (unknown path, etc.).
 
 - Deterministic background color per username
-- `@username` text centered in the image
+- First **two letters** of the username (uppercase), centered — no `@`
 - `Content-Type: image/svg+xml`
 - `X-Source: placeholder`
 
@@ -137,7 +137,7 @@ routes = [
 | Status | Reason |
 | --- | --- |
 | `400` | Invalid or missing username / size |
-| `200` + SVG | Any 404 (no Telegram image, unknown route, etc.) — placeholder with `@username` |
+| `200` + SVG | Any 404 (no Telegram image, unknown route, etc.) — placeholder with first two letters |
 | `405` | Method not allowed (only GET, HEAD, OPTIONS) |
 | `502` | Upstream fetch failed |
 

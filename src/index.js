@@ -248,10 +248,7 @@ function buildPlaceholderSvg(username, size) {
   const hue = hashUsername(username) % 360;
   const bg = `hsl(${hue}, 52%, 42%)`;
   const label = formatPlaceholderLabel(username);
-  const fontSize = Math.max(
-    12,
-    Math.round(size / Math.max(4, label.length * 0.55))
-  );
+  const fontSize = Math.max(12, Math.round(size * 0.36));
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="${escapeXml(username)}">
   <rect width="${size}" height="${size}" fill="${bg}" />
@@ -260,11 +257,11 @@ function buildPlaceholderSvg(username, size) {
 }
 
 function formatPlaceholderLabel(username) {
-  const text = `@${username}`;
-  if (text.length <= 16) {
-    return text;
+  const clean = username.replace(/^@/, "").trim();
+  if (!clean) {
+    return "??";
   }
-  return `${text.slice(0, 14)}…`;
+  return clean.slice(0, 2).toUpperCase();
 }
 
 function hashUsername(value) {
