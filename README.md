@@ -80,9 +80,9 @@ Defaults:
 
 Cached on `GET` for both real images and generated placeholders. Upstream errors (`502`) are not cached.
 
-### Placeholder (image not found)
+### Placeholder (any 404)
 
-If Telegram returns `404`, the worker responds with **HTTP 200** and an SVG avatar:
+On **any 404** — missing Telegram image, unknown route, or bad path — the worker returns **HTTP 200** with an SVG avatar instead of JSON:
 
 - Deterministic background color per username
 - `@username` text centered in the image
@@ -135,7 +135,7 @@ routes = [
 | Status | Reason |
 | --- | --- |
 | `400` | Invalid or missing username / size |
-| `200` + SVG | Telegram has no image — placeholder with `@username` is returned |
+| `200` + SVG | Any 404 (no Telegram image, unknown route, etc.) — placeholder with `@username` |
 | `405` | Method not allowed (only GET, HEAD, OPTIONS) |
 | `502` | Upstream fetch failed |
 

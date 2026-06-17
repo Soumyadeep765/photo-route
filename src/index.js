@@ -36,6 +36,13 @@ export default {
     }
 
     if (parsed.kind === "error") {
+      if (parsed.status === 404) {
+        const { username, size } = extractPlaceholderFromUrl(url);
+        return withHeaders(
+          buildPlaceholderResponse(username, size, request.method),
+          { cached: false }
+        );
+      }
       return json({ error: parsed.message }, parsed.status);
     }
 
@@ -74,7 +81,7 @@ export default {
         }
         return withHeaders(response, { cached: false });
       }
-      return json({ error: "Upstream error" }, 502);
+      return json({ error: "Upstream error" }, upstream.status);
     }
 
     const contentType =
@@ -169,6 +176,38 @@ function parseUsernameSegment(segment, size) {
 
 function normalizeUsername(value) {
   return value.replace(/\.jpg$/i, "").trim();
+}
+
+function extractPlaceholderFromUrl(url) {
+  const segments = url.pathname.split("/").filter(Boolean);
+  let size = DEFAULT_SIZE;
+
+  if (segments.length >= 2 && ALLOWED_SIZES.has(Number(segments[0]))) {
+    size = Number(segments[0]);
+    const username = normalizeUsername(segments[1] || "");
+    if (username) {
+      return { username, size };
+    }
+  }
+
+  if (segments.length >= 1) {
+    const username = normalizeUsername(segments[segments.length - 1]);
+    if (username) {
+      return { username, size };
+    }
+  }
+
+  const queryUsername = normalizeUsername(url.searchParams.get("username") || "");
+  if (queryUsername) {
+    const sizeParam = url.searchParams.get("size");
+    const querySize = sizeParam ? Number(sizeParam) : DEFAULT_SIZE;
+    return {
+      username: queryUsername,
+      size: ALLOWED_SIZES.has(querySize) ? querySize : DEFAULT_SIZE,
+    };
+  }
+
+  return { username: "unknown", size: DEFAULT_SIZE };
 }
 
 function buildResponseHeaders(contentType, source = "t.me") {
