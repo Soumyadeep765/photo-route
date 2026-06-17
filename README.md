@@ -39,7 +39,7 @@ https://photo-route.<your-subdomain>.workers.dev
 | `GET /durov.jpg` | 320px avatar for `@durov` |
 | `GET /320/durov.jpg` | Explicit size (160, 320, or 640) |
 | `GET /?username=durov&size=320` | Query-string form |
-| `GET /` | API info JSON |
+| `GET /durov.jpg?refresh=1` | Bypass cache — fetch latest photo from Telegram |
 | `GET /health` | Same as `/` |
 
 ### Examples
@@ -61,24 +61,33 @@ curl "https://photo-route.your-subdomain.workers.dev/?username=durov&size=160" -
 | Header | Meaning |
 | --- | --- |
 | `Content-Type` | Usually `image/jpeg` |
-| `Cache-Control` | `public, max-age=86400, s-maxage=604800` |
+| `Cache-Control` | Photos: `max-age=3600` (1h). Placeholders: `max-age=1800` (30m) |
 | `X-Cache` | `HIT` (edge cache) or `MISS` (fetched from Telegram) |
 | `X-Source` | `t.me` or `placeholder` when no Telegram image exists |
 | `Access-Control-Allow-Origin` | `*` (usable from browsers) |
 
 ## Caching
 
-Two layers:
+1. **Workers Cache API** — stores responses at the edge (`X-Cache: HIT`).
+2. **Short TTL** — profile photos change, so cache is kept fresh:
+   - Photos: **1 hour**
+   - Placeholders (no photo yet): **30 minutes**
 
-1. **Workers Cache API** — stores successful image responses at the edge (`X-Cache: HIT`).
-2. **Cloudflare fetch cache** — `cf.cacheTtl` on upstream requests for extra resilience.
+### When a user changes their profile photo
 
-Defaults:
+Cached avatars expire automatically after 1 hour. To fetch the latest image immediately, add `?refresh=1` (or `?nocache=1`):
 
-- Browser cache: **1 day** (`max-age=86400`)
-- CDN / edge cache: **7 days** (`s-maxage=604800`)
+```html
+<img src="https://photo-route.your-subdomain.workers.dev/durov.jpg?refresh=1" alt="Avatar" />
+```
 
-Cached on `GET` for both real images and generated placeholders. Upstream errors (`502`) are not cached.
+```bash
+curl "https://photo-route.your-subdomain.workers.dev/durov.jpg?refresh=1" -o durov.jpg
+```
+
+This bypasses the edge cache, deletes the old entry, and re-fetches from Telegram.
+
+If a user **adds** a photo after having none, the placeholder cache also expires in 30 minutes — or use `?refresh=1` right away.
 
 ### Placeholder (no Telegram photo)
 

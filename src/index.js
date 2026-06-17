@@ -5,8 +5,8 @@
 
 const DEFAULT_SIZE = 320;
 const ALLOWED_SIZES = new Set([160, 320, 640]);
-const CACHE_BROWSER_MAX_AGE = 86_400; // 1 day
-const CACHE_EDGE_MAX_AGE = 604_800; // 7 days
+const CACHE_PHOTO_MAX_AGE = 3_600; // 1 hour — avatars can change
+const CACHE_PLACEHOLDER_MAX_AGE = 1_800; // 30 min — user may add a photo later
 const USERNAME_RE = /^[a-zA-Z][a-zA-Z0-9_]{4,31}$/;
 
 export default {
@@ -29,6 +29,7 @@ export default {
           path: "/{username}.jpg",
           pathWithSize: "/{size}/{username}.jpg",
           query: "/?username={username}&size={160|320|640}",
+          refresh: "/{username}.jpg?refresh=1",
         },
         example: `${url.origin}/durov.jpg`,
         source: `https://t.me/i/userpic/${DEFAULT_SIZE}/{username}.jpg`,
@@ -47,13 +48,18 @@ export default {
     }
 
     const { username, size } = parsed;
+    const bypassCache = shouldBypassCache(url);
     const telegramUrl = `https://t.me/i/userpic/${size}/${username}.jpg`;
     const cacheKey = new Request(telegramUrl, { method: "GET" });
     const cache = caches.default;
 
-    let response = await cache.match(cacheKey);
-    if (response) {
-      return withHeaders(response, { cached: true });
+    if (bypassCache) {
+      ctx.waitUntil(cache.delete(cacheKey));
+    } else {
+      let response = await cache.match(cacheKey);
+      if (response) {
+        return withHeaders(response, { cached: true });
+      }
     }
 
     let upstream;
@@ -85,10 +91,10 @@ export default {
     const contentType =
       upstream.headers.get("Content-Type") || "image/jpeg";
 
-    const headers = buildResponseHeaders(contentType);
+    const headers = buildResponseHeaders(contentType, "t.me", CACHE_PHOTO_MAX_AGE);
     const body = request.method === "HEAD" ? null : upstream.body;
 
-    response = new Response(body, {
+    const response = new Response(body, {
       status: upstream.status,
       headers,
     });
@@ -208,6 +214,13 @@ function extractPlaceholderFromUrl(url) {
   return { username: "unknown", size: DEFAULT_SIZE };
 }
 
+function shouldBypassCache(url) {
+  return (
+    url.searchParams.has("refresh") ||
+    url.searchParams.get("nocache") === "1"
+  );
+}
+
 function isTelegramMissingPhoto(response) {
   const type = (response.headers.get("Content-Type") || "").toLowerCase();
   return response.status === 404 || type.includes("image/gif");
@@ -223,10 +236,10 @@ function servePlaceholder(username, size, request, ctx, cacheKey, cache, cached)
   return withHeaders(response, { cached });
 }
 
-function buildResponseHeaders(contentType, source = "t.me") {
+function buildResponseHeaders(contentType, source = "t.me", maxAge = CACHE_PHOTO_MAX_AGE) {
   return new Headers({
     "Content-Type": contentType,
-    "Cache-Control": `public, max-age=${CACHE_BROWSER_MAX_AGE}, s-maxage=${CACHE_EDGE_MAX_AGE}`,
+    "Cache-Control": `public, max-age=${maxAge}, s-maxage=${maxAge}`,
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
     "Access-Control-Expose-Headers": "X-Cache, X-Source",
@@ -236,7 +249,11 @@ function buildResponseHeaders(contentType, source = "t.me") {
 
 function buildPlaceholderResponse(username, size, method) {
   const svg = buildPlaceholderSvg(username, size);
-  const headers = buildResponseHeaders("image/svg+xml", "placeholder");
+  const headers = buildResponseHeaders(
+    "image/svg+xml",
+    "placeholder",
+    CACHE_PLACEHOLDER_MAX_AGE
+  );
 
   return new Response(method === "HEAD" ? null : svg, {
     status: 200,
