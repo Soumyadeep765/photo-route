@@ -1,0 +1,9 @@
+name = "photo-route"
+main = "src/index.js"
+compatibility_date = "2024-08-01"
+
+# Workers Cache API is enabled by default on the edge.
+# No bindings or secrets required for this proxy.
+
+[observability]
+enabled = true
