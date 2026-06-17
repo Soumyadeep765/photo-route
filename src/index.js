@@ -65,22 +65,20 @@ export default {
           "User-Agent": "Mozilla/5.0 (compatible; PhotoRoute/1.0)",
         },
         cf: {
-          cacheTtl: CACHE_EDGE_MAX_AGE,
-          cacheEverything: true,
+          cacheTtl: 0,
+          cacheEverything: false,
         },
       });
     } catch {
       return json({ error: "Upstream fetch failed" }, 502);
     }
 
+    // Telegram returns 404 + image/gif when the user has no custom photo.
+    if (isTelegramMissingPhoto(upstream)) {
+      return servePlaceholder(username, size, request, ctx, cacheKey, cache, false);
+    }
+
     if (!upstream.ok) {
-      if (upstream.status === 404) {
-        response = buildPlaceholderResponse(username, size, request.method);
-        if (request.method === "GET") {
-          ctx.waitUntil(cache.put(cacheKey, response.clone()));
-        }
-        return withHeaders(response, { cached: false });
-      }
       return json({ error: "Upstream error" }, upstream.status);
     }
 
@@ -210,6 +208,21 @@ function extractPlaceholderFromUrl(url) {
   return { username: "unknown", size: DEFAULT_SIZE };
 }
 
+function isTelegramMissingPhoto(response) {
+  const type = (response.headers.get("Content-Type") || "").toLowerCase();
+  return response.status === 404 || type.includes("image/gif");
+}
+
+function servePlaceholder(username, size, request, ctx, cacheKey, cache, cached) {
+  const response = buildPlaceholderResponse(username, size, request.method);
+
+  if (!cached && request.method === "GET") {
+    ctx.waitUntil(cache.put(cacheKey, response.clone()));
+  }
+
+  return withHeaders(response, { cached });
+}
+
 function buildResponseHeaders(contentType, source = "t.me") {
   return new Headers({
     "Content-Type": contentType,
@@ -285,7 +298,7 @@ function corsPreflight() {
   return new Response(null, {
     status: 204,
     headers: {
-      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Origin": "*", 
       "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
       "Access-Control-Allow-Headers": "Content-Type",
       "Access-Control-Max-Age": "86400",

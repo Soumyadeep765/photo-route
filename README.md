@@ -80,9 +80,11 @@ Defaults:
 
 Cached on `GET` for both real images and generated placeholders. Upstream errors (`502`) are not cached.
 
-### Placeholder (any 404)
+### Placeholder (no Telegram photo)
 
-On **any 404** — missing Telegram image, unknown route, or bad path — the worker returns **HTTP 200** with an SVG avatar instead of JSON:
+Telegram signals a missing custom photo with **HTTP 404** and an **`image/gif`** error avatar. The worker detects that from response headers and returns our SVG placeholder instead — the GIF body is never proxied.
+
+Also used for any worker **404** route (unknown path, etc.).
 
 - Deterministic background color per username
 - `@username` text centered in the image
